@@ -1,0 +1,14 @@
+# Django
+BackEnd/venv/
+BackEnd/__pycache__/
+BackEnd/*.pyc
+BackEnd/db.sqlite3
+
+# Next.js
+FrontEnd/node_modules/
+FrontEnd/.next/
+FrontEnd/out/
+
+# Ambiente
+.env
+.env.local
