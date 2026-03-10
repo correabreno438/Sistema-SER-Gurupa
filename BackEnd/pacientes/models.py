@@ -1,11 +1,10 @@
 from django.db import models
 
-
 class Paciente(models.Model):
-    nome = models.CharField(max_length=255)
-    cpf = models.CharField(max_length=14, unique=True)
+    nome = models.CharField(max_length=255, db_index=True)      # ← índice para busca rápida
+    cpf = models.CharField(max_length=14, unique=True, db_index=True)  # ← índice
     mae = models.CharField(max_length=255)
-    sus = models.CharField(max_length=15)
+    sus = models.CharField(max_length=15, db_index=True)        # ← índice
     nascimento = models.CharField(max_length=10)
     genero = models.CharField(max_length=20)
 

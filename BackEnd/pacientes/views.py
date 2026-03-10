@@ -1,8 +1,6 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from .models import Paciente, Patologia, Oncologia
-
 from django.views import View
 from django.http import HttpResponse
 from django.conf import settings
@@ -10,24 +8,19 @@ import os
 from datetime import datetime
 
 from reportlab.lib.pagesizes import A4
-from reportlab.platypus import (
-    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
-)
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib import colors
 
-
-
-
-
+from .models import Paciente, Patologia, Oncologia
 
 
 def somente_numeros(valor):
+    """Remove tudo que não for dígito do valor."""
     if not valor:
         return ""
     return "".join(filter(str.isdigit, valor))
-
 
 
 # ------------------ PATOLOGIA ------------------
@@ -84,9 +77,8 @@ class OncologiaAPIView(APIView):
     def post(self, request):
         data = request.data
 
-        # limpa CPF e SUS
-        cpf = "".join(filter(str.isdigit, data.get("cpf", "")))
-        sus = "".join(filter(str.isdigit, data.get("sus", "")))
+        cpf = somente_numeros(data.get("cpf", ""))
+        sus = somente_numeros(data.get("sus", ""))
 
         if not cpf:
             return Response(
@@ -94,7 +86,6 @@ class OncologiaAPIView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # cria paciente se não existir
         paciente, created = Paciente.objects.get_or_create(
             cpf=cpf,
             defaults={
@@ -110,18 +101,16 @@ class OncologiaAPIView(APIView):
                 "contato": data.get("contato", ""),
                 "email": data.get("email", ""),
                 "data_entrada": data.get("dataEntrada", ""),
-                "data_saida": "",  # saída só depois
+                "data_saida": "",
             }
         )
 
-        # impede duplicar oncologia
         if Oncologia.objects.filter(paciente=paciente).exists():
             return Response(
                 {"error": "Paciente já possui cadastro oncológico"},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # cria oncologia
         Oncologia.objects.create(
             paciente=paciente,
             cid_o=data.get("cidO", ""),
@@ -137,7 +126,6 @@ class OncologiaAPIView(APIView):
             {"message": "Cadastro oncológico realizado com sucesso"},
             status=status.HTTP_201_CREATED
         )
-
 
 
 # ------------------ BUSCAR PACIENTE ------------------
@@ -169,64 +157,43 @@ class BuscarPacienteAPIView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        tem_patologia = Patologia.objects.filter(paciente=paciente).exists()
-        tem_oncologia = Oncologia.objects.filter(paciente=paciente).exists()
+        patologia = Patologia.objects.filter(paciente=paciente).first()
+        oncologia = Oncologia.objects.filter(paciente=paciente).first()
 
         return Response({
-    "paciente": {
-        "id": paciente.id,  # ✅ AGORA O FRONT ENCONTRA
-        "nome": paciente.nome,
-        "cpf": paciente.cpf,
-        "sus": paciente.sus,
-        "nascimento": paciente.nascimento,
-        "contato": paciente.contato,
-        "email": paciente.email,
-        "cep": paciente.cep,
-        "endereco": paciente.endereco,
-        "numero": paciente.numero,
-    },
-    "tem_patologia": Patologia.objects.filter(paciente=paciente).exists(),
-    "tem_oncologia": Oncologia.objects.filter(paciente=paciente).exists(),
-    "patologia": (
-        {
-            "tipo_amostra": p.tipo_amostra,
-            "data_coleta": p.data_coleta,
-            "cid_topografia": p.cid_topografia,
-            "cid_morfologia": p.cid_morfologia,
-            "laudo": p.laudo,
-        }
-        if (p := Patologia.objects.filter(paciente=paciente).first())
-        else None
-    ),
-    "oncologia": (
-        {
-            "cid_o": o.cid_o,
-            "tipo_cancer": o.tipo_cancer,
-            "local_tumor": o.local_tumor,
-            "estagio": o.estagio,
-            "tratamento": o.tratamento,
-        }
-        if (o := Oncologia.objects.filter(paciente=paciente).first())
-        else None
-    ),
-}, status=200)
-
-
-
-
-
+            "paciente": {
+                "id": paciente.id,
+                "nome": paciente.nome,
+                "cpf": paciente.cpf,
+                "sus": paciente.sus,
+                "nascimento": paciente.nascimento,
+                "contato": paciente.contato,
+                "email": paciente.email,
+                "cep": paciente.cep,
+                "endereco": paciente.endereco,
+                "numero": paciente.numero,
+            },
+            "tem_patologia": patologia is not None,
+            "tem_oncologia": oncologia is not None,
+            "patologia": {
+                "tipo_amostra": patologia.tipo_amostra,
+                "data_coleta": patologia.data_coleta,
+                "cid_topografia": patologia.cid_topografia,
+                "cid_morfologia": patologia.cid_morfologia,
+                "laudo": patologia.laudo,
+            } if patologia else None,
+            "oncologia": {
+                "cid_o": oncologia.cid_o,
+                "tipo_cancer": oncologia.tipo_cancer,
+                "local_tumor": oncologia.local_tumor,
+                "estagio": oncologia.estagio,
+                "tratamento": oncologia.tratamento,
+            } if oncologia else None,
+        }, status=status.HTTP_200_OK)
 
 
 # ------------------ ATUALIZAR PACIENTE ------------------
-from rest_framework.views import APIView
-from rest_framework.response import Response
-from rest_framework import status
-from .models import Paciente
-
-
 class AtualizarPacienteAPIView(APIView):
-
-    # 🔹 BUSCAR DADOS DO PACIENTE (para preencher o formulário)
     def get(self, request, paciente_id):
         try:
             paciente = Paciente.objects.get(id=paciente_id)
@@ -250,7 +217,6 @@ class AtualizarPacienteAPIView(APIView):
             "complemento": paciente.complemento,
         }, status=status.HTTP_200_OK)
 
-    # 🔹 ATUALIZAR DADOS DO PACIENTE
     def patch(self, request, paciente_id):
         try:
             paciente = Paciente.objects.get(id=paciente_id)
@@ -277,11 +243,9 @@ class AtualizarPacienteAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# ------------------ PRONTUÁRIO COMPLETO ------------------
+
 # ------------------ PRONTUÁRIO PDF ------------------
 class ProntuarioPDFAPIView(View):
-
-    
     def get(self, request):
         busca = request.GET.get("busca")
         if not busca:
@@ -358,7 +322,6 @@ class ProntuarioPDFAPIView(View):
 
         elementos = []
 
-        # LOGO
         logo_path = os.path.join(settings.BASE_DIR, "pacientes/static/logo.png")
         if os.path.exists(logo_path):
             logo = Image(logo_path, width=70, height=70)
@@ -367,7 +330,6 @@ class ProntuarioPDFAPIView(View):
 
         elementos.append(Spacer(1, 8))
 
-        # CABEÇALHO
         elementos.append(Paragraph(
             "Casa de Acolhimento do Município de Gurupá",
             styles["Instituicao"]
@@ -383,7 +345,7 @@ class ProntuarioPDFAPIView(View):
             style=[("LINEBELOW", (0, 0), (-1, -1), 1, colors.black)]
         ))
 
-        # ================= DADOS DO PACIENTE =================
+        # DADOS DO PACIENTE
         elementos.append(Paragraph("Dados do Paciente:", styles["Secao"]))
 
         tabela_paciente = Table([
@@ -411,7 +373,7 @@ class ProntuarioPDFAPIView(View):
 
         elementos.append(tabela_paciente)
 
-        # ================= DADOS PATOLÓGICOS =================
+        # DADOS PATOLÓGICOS
         if patologia:
             elementos.append(Spacer(1, 10))
             elementos.append(Paragraph("Dados Patológicos:", styles["Secao"]))
@@ -432,7 +394,7 @@ class ProntuarioPDFAPIView(View):
                 f"<b>Laudo:</b><br/>{patologia.laudo or '-'}", styles["Campo"]
             ))
 
-        # ================= DADOS ONCOLÓGICOS =================
+        # DADOS ONCOLÓGICOS
         if oncologia:
             elementos.append(Spacer(1, 10))
             elementos.append(Paragraph("Dados Oncológicos:", styles["Secao"]))
@@ -458,7 +420,7 @@ class ProntuarioPDFAPIView(View):
 
             elementos.append(tabela_onco)
 
-        # ================= RODAPÉ =================
+        # RODAPÉ
         elementos.append(Spacer(1, 25))
         data_hoje = datetime.now().strftime("%d/%m/%Y %H:%M")
 
@@ -478,7 +440,7 @@ class ProntuarioPDFAPIView(View):
         return response
 
 
-# ------------------ BUSCAR PATOLOGIA POR PACIENTE ------------------
+# ------------------ PATOLOGIA POR PACIENTE ------------------
 class PatologiaPorPacienteAPIView(APIView):
     def get(self, request, paciente_id):
         patologia = Patologia.objects.filter(paciente_id=paciente_id).first()
@@ -497,9 +459,9 @@ class PatologiaPorPacienteAPIView(APIView):
             "laudo": patologia.laudo,
         }, status=status.HTTP_200_OK)
 
+
 # ------------------ ATUALIZAR PATOLOGIA ------------------
 class AtualizarPatologiaAPIView(APIView):
-
     def patch(self, request, paciente_id):
         try:
             patologia = Patologia.objects.get(paciente_id=paciente_id)
@@ -524,7 +486,8 @@ class AtualizarPatologiaAPIView(APIView):
             status=status.HTTP_200_OK
         )
 
-# ------------------ BUSCAR ONCOLOGIA POR PACIENTE ------------------
+
+# ------------------ ONCOLOGIA POR PACIENTE ------------------
 class OncologiaPacienteAPIView(APIView):
     def get(self, request, paciente_id):
         oncologia = Oncologia.objects.filter(paciente_id=paciente_id).first()
@@ -545,12 +508,13 @@ class OncologiaPacienteAPIView(APIView):
             "estagio": oncologia.estagio,
         }, status=status.HTTP_200_OK)
 
+
 # ------------------ ATUALIZAR ONCOLOGIA ------------------
 class AtualizarOncologiaAPIView(APIView):
     def patch(self, request, paciente_id):
-        oncologia = Oncologia.objects.filter(paciente_id=paciente_id).first()
-
-        if not oncologia:
+        try:
+            oncologia = Oncologia.objects.get(paciente_id=paciente_id)
+        except Oncologia.DoesNotExist:
             return Response(
                 {"error": "Oncologia não encontrada"},
                 status=status.HTTP_404_NOT_FOUND
@@ -561,13 +525,9 @@ class AtualizarOncologiaAPIView(APIView):
         oncologia.cid_o = data.get("cid_o", oncologia.cid_o)
         oncologia.tipo_cancer = data.get("tipo_cancer", oncologia.tipo_cancer)
         oncologia.local_tumor = data.get("local_tumor", oncologia.local_tumor)
-        oncologia.tipo_histologico = data.get(
-            "tipo_histologico", oncologia.tipo_histologico
-        )
+        oncologia.tipo_histologico = data.get("tipo_histologico", oncologia.tipo_histologico)
         oncologia.tratamento = data.get("tratamento", oncologia.tratamento)
-        oncologia.status_tratamento = data.get(
-            "status_tratamento", oncologia.status_tratamento
-        )
+        oncologia.status_tratamento = data.get("status_tratamento", oncologia.status_tratamento)
         oncologia.estagio = data.get("estagio", oncologia.estagio)
 
         oncologia.save()
@@ -576,4 +536,3 @@ class AtualizarOncologiaAPIView(APIView):
             {"message": "Oncologia atualizada com sucesso"},
             status=status.HTTP_200_OK
         )
-
